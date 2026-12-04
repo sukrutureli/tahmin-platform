@@ -2,6 +2,23 @@ import json,subprocess,unittest
 from selection_filter import CHOICE_SCRIPT,HISTORY_SCRIPT,history_attributes,upgrade_rule_html
 
 class SelectionFilterTests(unittest.TestCase):
+    def test_maximum_odds_inclusive_and_combined_on_each_choice(self):
+        harness=r'''
+const tiles=[['Alt','1.77'],['KG Yok','1.56']].map(([caption,price])=>({querySelector:s=>({textContent:s==='small'?price:caption})}));
+const cell={innerHTML:'Alt: ✅ Tuttu<br>KG Yok: ❌ Yattı'},meta={innerHTML:'old',appendChild(){}};
+const row={dataset:{picks:'["Alt","KG Yok"]'},querySelectorAll:()=>tiles,querySelector:s=>s==='.bet-meta'?meta:cell};
+const rows=[row],document={createElement:()=>({style:{}})};
+'''+CHOICE_SCRIPT+r'''
+const out=[];
+for(const [min,max] of [[null,null],[null,1.56],[1.56,1.56],[1.57,1.77],[1.6,1.7],[1.8,1.5],[null,1.55],[null,null]]){
+ out.push([filterChoices(row,min,[],max),choiceViews.get(row).visibleOutcome]);
+}
+out.push([filterChoices(row,null,['Alt'],1.56),choiceViews.get(row).visibleOutcome]);
+console.log(JSON.stringify(out));
+'''
+        out=json.loads(subprocess.run(['node','-e',harness],text=True,capture_output=True,check=True).stdout)
+        self.assertEqual(out,[[True,'partial'],[True,'lost'],[True,'lost'],[True,'won'],[False,'no-choice'],[False,'no-choice'],[False,'no-choice'],[True,'partial'],[False,'no-choice']])
+
     def test_history_metadata_preserves_frozen_per_choice_denominators(self):
         import copy,html
         entry={'sport':'basketball','calculation':{'teamScopes':{'home':'Bu turnuva (doğrudan turnuva listesi)','away':'Bu turnuva'}},
@@ -63,6 +80,20 @@ console.log(JSON.stringify({baseline,full,preset,conjunction,general,h3,reset}))
         self.assertIn('function filter(){readHistoryFilters();',upgraded)
         self.assertIn("click',()=>{clearHistoryFilters();",upgraded)
         self.assertIn('data-rank="7" data-confidence="0.65"',upgraded)
+        self.assertEqual(upgraded,upgrade_rule_html(upgraded))
+
+    def test_maximum_upgrades_previously_published_history_html(self):
+        from new_reports import FILTER_SCRIPT
+        # Model the existing v2 client with its original three-argument choice helper.
+        old=CHOICE_SCRIPT.replace(',max=null','').replace('&&(max===null||!Number.isFinite(max)||(item.price>1&&item.price<=max))','').replace('&&max===null','')
+        script=FILTER_SCRIPT.replace('function filter(){',old+'function filter(){',1).replace('below=min!==null&&Number.isFinite(min)&&!(odd>1&&odd>=min)','below=!filterChoices(row,min,pickValues)')
+        doc='<style></style><input id="min-odds"><tr data-match-outcome="partial"></tr>'+script
+        upgraded=upgrade_rule_html(doc)
+        self.assertEqual(upgraded.count('id="max-odds"'),1)
+        self.assertIn('filterChoices(row,min,pickValues,max)',upgraded)
+        self.assertIn('item.price<=max',upgraded)
+        self.assertIn("maxInput.value='';",upgraded)
+        self.assertIn('min>max',upgraded)
         self.assertEqual(upgraded,upgrade_rule_html(upgraded))
 
     def test_each_price_and_visible_match_result(self):

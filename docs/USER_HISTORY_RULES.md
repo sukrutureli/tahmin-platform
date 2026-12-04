@@ -14,6 +14,7 @@ v3 yalnız sonraki yeni günlük dondurmalarında geçerlidir; 27 Kasım v2 kayd
 
 ## Görünüm ve sonuç kontrolü
 
+- Minimum ve maksimum oran sınırları dahildir (ör. 1,30–1,80). Boş maksimum sınırsızdır. İkili tercihte aynı seçim her iki sınırı ve diğer filtreleri birlikte karşılamalıdır; sonuç özeti bu seçimlere göre güncellenir. Üst sınır alt sınırdan küçükse eşleşme gösterilmez ve açıklama görünür. Filtreleri temizle iki sınırı da sıfırlar.
 - Tahmini skor ve olası skorlar kaldırılır. Gerçek skor Control sonrasında görünür.
 - Seçilen tercihin yüzdesi güven sıralamasını ve %25/%50/%75 dilimlerini belirler. İkinci aday seçilmişse birincinin yüzdesi kullanılmaz.
 - Dilim sınırındaki yüzdeye eşit tüm maçlar dahil edilir. Aynı yüzdeli maçlar aynı renkte/dilimdedir; rapor ölçümleri de aynı sınırı kullanır. Bu nedenle gerçek kapsama nominal %25/%50/%75'i aşabilir. Eşitlik bir ondalığa yuvarlanmış ekran değerinden değil hesaplanan yüzden belirlenir.

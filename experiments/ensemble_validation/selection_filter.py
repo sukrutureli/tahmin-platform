@@ -68,6 +68,7 @@ def upgrade_history_filters(doc):
     if 'const show=' not in script or 'function filter(){' not in script:raise ValueError('Missing choice filter integration')
     script=script.replace('const show=','const show=historyChoicePasses(row,item)&&',1)
     script=script.replace('(min===null&&!pickValues.length)','(min===null&&!pickValues.length&&historyChoicePasses(row,null))',1)
+    script=script.replace('(min===null&&max===null&&!pickValues.length)','(min===null&&max===null&&!pickValues.length&&historyChoicePasses(row,null))',1)
     script=script.replace('function filter(){',HISTORY_SCRIPT+'\nfunction filter(){readHistoryFilters();',1)
     script=script.replace("document.getElementById('clear-odds').addEventListener('click',()=>{", "document.getElementById('clear-odds').addEventListener('click',()=>{clearHistoryFilters();",1)
     return head+script
@@ -89,14 +90,14 @@ for(const row of rows){
  const meta=row.querySelector('.bet-meta');
  choiceViews.set(row,{items,cell,meta,originalMeta:meta?.innerHTML||'',originalStatus:cell?.innerHTML||'',visibleMask:(1<<items.length)-1,visibleOutcome:choiceOutcome(items)});
 }
-function filterChoices(row,min,pickValues){
+function filterChoices(row,min,pickValues,max=null){
  const view=choiceViews.get(row),items=view.items;
  let mask=0;
  const visible=items.filter((item,i)=>{
-  const show=(min===null||!Number.isFinite(min)||(item.price>1&&item.price>=min))&&(!pickValues.length||pickValues.includes(item.pick));
+  const show=(min===null||!Number.isFinite(min)||(item.price>1&&item.price>=min))&&(max===null||!Number.isFinite(max)||(item.price>1&&item.price<=max))&&(!pickValues.length||pickValues.includes(item.pick));
   if(show)mask|=1<<i;return show;
  });
- const passes=items.length?mask!==0:(min===null&&!pickValues.length);
+ const passes=items.length?mask!==0:(min===null&&max===null&&!pickValues.length);
  if(mask===view.visibleMask)return passes;
  view.visibleMask=mask;view.visibleOutcome=choiceOutcome(visible);
  // An excluded card needs no hidden DOM rebuilt. Refresh only if it becomes visible again.
@@ -117,8 +118,31 @@ function queueFilter(){
 }
 '''
 
+def upgrade_odds_range(doc):
+    """Also upgrade previously published rule HTML without touching its cards."""
+    if 'data-match-outcome=' not in doc or 'id="min-odds"' not in doc or 'id="max-odds"' in doc:return doc
+    start=doc.rfind('<script>');head,script=doc[:start],doc[start:]
+    control='<label for="max-odds">En yüksek oran</label><input id="max-odds" type="number" inputmode="decimal" min="1" step="0.05" placeholder="Sınırsız"><small id="odds-range-error" class="filter-help" role="status" hidden>En yüksek oran, en düşük orandan küçük. Aralığı düzeltin.</small>'
+    head,n=re.subn(r'(<input\b[^>]*id="min-odds"[^>]*>)',lambda m:m[0]+control,head,count=1)
+    if n!=1 or '(()=>{const input=' not in script:raise ValueError('Missing odds range insertion point')
+    script=script.replace('(()=>{const input=',"(()=>{const maxInput=document.getElementById('max-odds'),rangeError=document.getElementById('odds-range-error');const input=",1)
+    script=script.replace('function filterChoices(row,min,pickValues){','function filterChoices(row,min,pickValues,max=null){',1)
+    bound='(max===null||!Number.isFinite(max)||(item.price>1&&item.price<=max))'
+    if bound not in script:
+        script=script.replace('&&(!pickValues.length||pickValues.includes(item.pick))','&&'+bound+'&&(!pickValues.length||pickValues.includes(item.pick))',1)
+    script=script.replace('(min===null&&!pickValues.length','(min===null&&max===null&&!pickValues.length',1)
+    script=script.replace('filterChoices(row,min,pickValues)','filterChoices(row,min,pickValues,max)',1)
+    marker="now=Date.now();let n=0;"
+    replacement="maxRaw=maxInput.value.trim(),max=maxRaw===''?null:Number(maxRaw.replace(',','.')),now=Date.now();rangeError.hidden=!(Number.isFinite(min)&&Number.isFinite(max)&&min>max);let n=0;"
+    if marker not in script:raise ValueError('Missing odds range filter integration')
+    script=script.replace(marker,replacement,1)
+    script=script.replace("input.addEventListener('input',queueFilter)","maxInput.addEventListener('input',queueFilter);input.addEventListener('input',queueFilter)",1)
+    script=script.replace("input.value='';search.value='';","input.value='';maxInput.value='';search.value='';",1)
+    return head+script
+
+
 def upgrade_rule_html(doc):
-    if 'const choiceFilterVersion=2;' in doc:return upgrade_history_filters(doc)
+    if 'const choiceFilterVersion=2;' in doc:return upgrade_odds_range(upgrade_history_filters(doc))
     if 'data-match-outcome=' not in doc:return doc
     start=doc.rfind('<script>')
     if start<0:raise ValueError('Missing filter script')
@@ -139,4 +163,4 @@ def upgrade_rule_html(doc):
     script=re.sub(r'row\.hidden=([^;]+);if\(!row.hidden\)n\+\+;',r'const hide=\1;if(row.hidden!==hide)row.hidden=hide;if(!hide)n++;',script,count=1)
     script=script.replace("addEventListener('input',filter)","addEventListener('input',queueFilter)").replace("addEventListener('change',filter)","addEventListener('change',queueFilter)").replace("addEventListener('focus',filter)","addEventListener('focus',queueFilter)")
     script=script.replace('setInterval(filter,30000)',"setInterval(()=>{if(started.checked)queueFilter();},30000)")
-    return upgrade_history_filters(head+script)
+    return upgrade_odds_range(upgrade_history_filters(head+script))

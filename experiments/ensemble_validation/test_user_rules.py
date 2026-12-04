@@ -259,6 +259,7 @@ class RulesTests(unittest.TestCase):
             self.assertNotIn('Skor tahmini',doc);self.assertNotIn('Tam skor olasılığı',doc)
             self.assertIn('Gerçek skor',doc);self.assertIn('grid-column:1/-1!important',doc)
             self.assertIn('data-history=',doc);self.assertIn('id="history-complete"',doc)
+            self.assertIn('id="max-odds"',doc)
             self.assertIn('id="history-team-min"',doc);self.assertIn('id="history-h2h-min"',doc)
             self.assertIn('data-confidence="0.6125"',doc)
             # Existing snapshot skips history access and inference entirely.
