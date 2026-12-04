@@ -1,5 +1,76 @@
 """Presentation-only selection filtering; frozen forecasts remain untouched."""
-import re
+import html,json,re
+
+def history_attributes(entry):
+    """Expose saved coverage only; never fetch history or recalculate a forecast."""
+    detail=entry.get('calculation') or {}
+    scopes=detail.get('teamScopes') or {}
+    source=('tournament' if all(str(scopes.get(side,'')).startswith('Bu turnuva') for side in ('home','away'))
+            else 'general' if any(str(scopes.get(side,'')).startswith('Genel') for side in ('home','away'))
+            else 'unknown')
+    # Each choice retains its own valid denominators (basketball pushes excluded).
+    coverage={}
+    for choice in entry.get('choices',[]):
+        market,option=choice['market'],choice['option']
+        if market=='BTTS':label=('KG Var','KG Yok')[option]
+        elif market=='OU':label=('Üst','Alt')[option]
+        elif market=='MS':label=('MS1','MS0','MS2')[option] if entry['sport']=='football' else ('MS1','MS2')[option]
+        else:continue
+        coverage[label]={'team':choice.get('teamDenominators'), 'h2h':choice.get('h2hDenominator')}
+    value={'source':source,'choices':coverage}
+    return ' data-history="'+html.escape(json.dumps(value,separators=(',',':')),quote=True)+'"'
+
+
+HISTORY_CONTROLS='''<fieldset class="history-filters"><legend>Geçmiş verisi</legend>
+<label for="history-source">Takım geçmişinin kaynağı</label>
+<select id="history-source"><option value="">Tümü</option><option value="tournament">İki takım da bu turnuvadan</option><option value="general">Genele dönülenler</option></select>
+<label for="history-team-min">Her takım için en az maç</label>
+<select id="history-team-min"><option value="0">Sınırsız</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+<label for="history-h2h-min">Rekabet için en az maç</label>
+<select id="history-h2h-min"><option value="0">Sınırsız</option><option value="1">1</option><option value="3">3</option><option value="6">6</option></select>
+<button id="history-complete" type="button">Tam veri</button>
+<small id="history-filter-help">Tam veri: iki takım da bu turnuvadan 6’şar maç + 6 rekabet. Sayılar tercihin hesabındaki geçerli örneklerdir; iadeler sayılmaz. Eksik bilgi tamamlanmış sayılmaz. Güven sırası ve yüzdeler değişmez.</small>
+</fieldset>'''
+
+HISTORY_STYLE='''.history-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;flex-basis:100%;width:100%;box-sizing:border-box;min-width:0;padding:12px;border:1px solid #b7c6d2;border-radius:10px;margin:0}.history-filters legend{font-weight:700;padding:0 5px}.history-filters label{grid-row:1;font-size:12px}.history-filters select{grid-row:2;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font:inherit}.history-filters button{justify-self:start;min-height:44px}.history-filters small{grid-column:1/-1;color:#64788c;line-height:1.6}.history-filters #history-complete[aria-pressed=true]{background:#d4f2e5;border-color:#008577;color:#005b4b}@media(max-width:600px){.history-filters{grid-template-columns:minmax(0,1fr)}.history-filters label,.history-filters select{grid-row:auto}.history-filters select{font-size:16px;min-height:44px}}'''
+
+HISTORY_SCRIPT=r'''
+const historyFilterVersion=1;
+const historySource=document.getElementById('history-source'),historyTeamMin=document.getElementById('history-team-min'),historyH2hMin=document.getElementById('history-h2h-min'),historyComplete=document.getElementById('history-complete');
+const historyViews=new Map(rows.map(row=>[row,JSON.parse(row.dataset.history||'{}')]));
+let activeHistory={source:'',teamMin:0,h2hMin:0};
+function readHistoryFilters(){
+ activeHistory={source:historySource.value,teamMin:Number(historyTeamMin.value),h2hMin:Number(historyH2hMin.value)};
+ historyComplete.setAttribute('aria-pressed',String(activeHistory.source==='tournament'&&activeHistory.teamMin===6&&activeHistory.h2hMin===6));
+}
+function historyChoicePasses(row,item){
+ const {source,teamMin,h2hMin}=activeHistory;
+ if(!source&&!teamMin&&!h2hMin)return true;
+ const history=historyViews.get(row)||{};
+ if(source&&history.source!==source)return false;
+ const coverage=history.choices?.[item?.pick];
+ if(teamMin&&!(Array.isArray(coverage?.team)&&coverage.team.length===2&&coverage.team.every(n=>Number.isFinite(n)&&n>=teamMin)))return false;
+ if(h2hMin&&!(Number.isFinite(coverage?.h2h)&&coverage.h2h>=h2hMin))return false;
+ return true;
+}
+for(const control of [historySource,historyTeamMin,historyH2hMin])control.addEventListener('change',queueFilter);
+historyComplete.addEventListener('click',()=>{historySource.value='tournament';historyTeamMin.value='6';historyH2hMin.value='6';queueFilter();});
+function clearHistoryFilters(){historySource.value='';historyTeamMin.value='0';historyH2hMin.value='0';}
+'''
+
+
+def upgrade_history_filters(doc):
+    if 'data-history=' not in doc or 'const historyFilterVersion=1;' in doc:return doc
+    start=doc.rfind('<script>');head,script=doc[:start],doc[start:]
+    marker='<label class="check-filter"><input id="hide-finished"'
+    if marker not in head:raise ValueError('Missing history filter insertion point')
+    head=head.replace(marker,HISTORY_CONTROLS+marker,1).replace('</style>',HISTORY_STYLE+'</style>',1)
+    if 'const show=' not in script or 'function filter(){' not in script:raise ValueError('Missing choice filter integration')
+    script=script.replace('const show=','const show=historyChoicePasses(row,item)&&',1)
+    script=script.replace('(min===null&&!pickValues.length)','(min===null&&!pickValues.length&&historyChoicePasses(row,null))',1)
+    script=script.replace('function filter(){',HISTORY_SCRIPT+'\nfunction filter(){readHistoryFilters();',1)
+    script=script.replace("document.getElementById('clear-odds').addEventListener('click',()=>{", "document.getElementById('clear-odds').addEventListener('click',()=>{clearHistoryFilters();",1)
+    return head+script
 
 CHOICE_SCRIPT = r'''
 const choiceFilterVersion=2;
@@ -47,7 +118,7 @@ function queueFilter(){
 '''
 
 def upgrade_rule_html(doc):
-    if 'const choiceFilterVersion=2;' in doc:return doc
+    if 'const choiceFilterVersion=2;' in doc:return upgrade_history_filters(doc)
     if 'data-match-outcome=' not in doc:return doc
     start=doc.rfind('<script>')
     if start<0:raise ValueError('Missing filter script')
@@ -68,4 +139,4 @@ def upgrade_rule_html(doc):
     script=re.sub(r'row\.hidden=([^;]+);if\(!row.hidden\)n\+\+;',r'const hide=\1;if(row.hidden!==hide)row.hidden=hide;if(!hide)n++;',script,count=1)
     script=script.replace("addEventListener('input',filter)","addEventListener('input',queueFilter)").replace("addEventListener('change',filter)","addEventListener('change',queueFilter)").replace("addEventListener('focus',filter)","addEventListener('focus',queueFilter)")
     script=script.replace('setInterval(filter,30000)',"setInterval(()=>{if(started.checked)queueFilter();},30000)")
-    return head+script
+    return upgrade_history_filters(head+script)

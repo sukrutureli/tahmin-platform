@@ -1,7 +1,70 @@
 import json,subprocess,unittest
-from selection_filter import CHOICE_SCRIPT,upgrade_rule_html
+from selection_filter import CHOICE_SCRIPT,HISTORY_SCRIPT,history_attributes,upgrade_rule_html
 
 class SelectionFilterTests(unittest.TestCase):
+    def test_history_metadata_preserves_frozen_per_choice_denominators(self):
+        import copy,html
+        entry={'sport':'basketball','calculation':{'teamScopes':{'home':'Bu turnuva (doğrudan turnuva listesi)','away':'Bu turnuva'}},
+               'choices':[{'market':'MS','option':1,'teamDenominators':[6,6],'h2hDenominator':6},
+                          {'market':'OU','option':1,'teamDenominators':[5,6],'h2hDenominator':4}]}
+        before=copy.deepcopy(entry)
+        value=json.loads(html.unescape(history_attributes(entry).split('="',1)[1][:-1]))
+        self.assertEqual(value,{'source':'tournament','choices':{'MS2':{'team':[6,6],'h2h':6},'Alt':{'team':[5,6],'h2h':4}}})
+        self.assertEqual(entry,before)
+        entry['calculation']['teamScopes']['away']='Genel (turnuva kimliği doğrulanamadı)'
+        self.assertIn('general',history_attributes(entry))
+        self.assertIn('unknown',history_attributes({'sport':'football'}))
+
+    def test_history_filters_compose_with_choice_prices_presets_and_clear(self):
+        harness=r'''
+const controls={};
+for(const [id,value] of [['history-source',''],['history-team-min','0'],['history-h2h-min','0'],['history-complete','']])controls[id]={value,events:{},addEventListener(k,f){this.events[k]=f;},setAttribute(k,v){this[k]=v;}};
+const document={getElementById:id=>controls[id],createElement:()=>({style:{}})};
+const frames=[];function requestAnimationFrame(f){frames.push(f);return frames.length;}
+function flush(){while(frames.length)frames.shift()();}
+function make(source,choices){
+ const tiles=choices.map(c=>({querySelector:s=>({textContent:s==='small'?String(c.price):c.pick})}));
+ const cell={innerHTML:choices.map(c=>c.pick+': '+(c.won?'✅ Tuttu':'❌ Yattı')).join('<br>')},meta={innerHTML:'original',appendChild(){}};
+ return {dataset:{picks:JSON.stringify(choices.map(c=>c.pick)),history:JSON.stringify({source,choices:Object.fromEntries(choices.map(c=>[c.pick,{team:c.team,h2h:c.h2h}]))})},querySelectorAll:()=>tiles,querySelector:s=>s==='.bet-meta'?meta:cell};
+}
+const c=(pick,team,h2h,won,price=1.5)=>({pick,team,h2h,won,price});
+const rows=[make('tournament',[c('MS1',[6,6],6,true)]),make('tournament',[c('MS1',[5,6],6,false)]),make('general',[c('MS1',[6,6],6,true)]),make('tournament',[c('MS1',[6,6],6,true),c('Alt',[5,6],5,false,1.8)]),make('tournament',[c('MS1',[6,6],0,false)]),make('unknown',[c('MS1',null,null,true)])];
+'''+CHOICE_SCRIPT.replace('const show=','const show=historyChoicePasses(row,item)&&',1)+HISTORY_SCRIPT+r'''
+let min=1.3,picks=[],result;
+function filter(){readHistoryFilters();result=rows.map(row=>[filterChoices(row,min,picks),choiceViews.get(row).visibleOutcome]);}
+filter();const baseline=result;
+controls['history-complete'].events.click();flush();const full=result,preset=controls['history-complete']['aria-pressed'];
+min=1.7;filter();const conjunction=result;
+min=1.3;clearHistoryFilters();controls['history-source'].value='general';filter();const general=result;
+clearHistoryFilters();controls['history-h2h-min'].value='3';filter();const h3=result;
+clearHistoryFilters();filter();const reset=result;
+console.log(JSON.stringify({baseline,full,preset,conjunction,general,h3,reset}));
+'''
+        out=json.loads(subprocess.run(['node','-e',harness],text=True,capture_output=True,check=True).stdout)
+        self.assertTrue(all(x[0] for x in out['baseline']))
+        self.assertEqual(out['baseline'][3],[True,'partial'])
+        self.assertEqual([x[0] for x in out['full']],[True,False,False,True,False,False])
+        self.assertEqual(out['full'][3],[True,'won'])  # OU pushes cannot borrow MS coverage.
+        self.assertEqual(out['preset'],'true')
+        self.assertFalse(any(x[0] for x in out['conjunction']))  # No separate choices may satisfy separate filters.
+        self.assertEqual([x[0] for x in out['general']],[False,False,True,False,False,False])
+        self.assertEqual([x[0] for x in out['h3']],[True,True,True,True,False,False])
+        self.assertEqual(out['reset'],out['baseline'])
+
+    def test_history_upgrade_wires_controls_once_and_keeps_ranks(self):
+        from new_reports import FILTER_SCRIPT,MATCH_SUMMARY_SCRIPT
+        script=FILTER_SCRIPT
+        start=script.index('function updateSummary(');end=script.index('function normalize(',start)
+        script=script[:start]+MATCH_SUMMARY_SCRIPT+script[end:]
+        script=script.replace('rows.map(row=>row.dataset.pick)',"rows.flatMap(row=>JSON.parse(row.dataset.picks||'[]'))")
+        doc='<style></style><div data-history="{}" data-match-outcome="won" data-rank="7" data-confidence="0.65"></div><label class="check-filter"><input id="hide-finished"></label>'+script
+        upgraded=upgrade_rule_html(doc)
+        self.assertEqual(upgraded.count('id="history-source"'),1)
+        self.assertIn('function filter(){readHistoryFilters();',upgraded)
+        self.assertIn("click',()=>{clearHistoryFilters();",upgraded)
+        self.assertIn('data-rank="7" data-confidence="0.65"',upgraded)
+        self.assertEqual(upgraded,upgrade_rule_html(upgraded))
+
     def test_each_price_and_visible_match_result(self):
         harness=r'''
 const makeTile=(caption,price)=>({hidden:false,querySelector:s=>({textContent:s==='small'?price:caption})});
