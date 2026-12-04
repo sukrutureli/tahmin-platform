@@ -136,6 +136,8 @@ def render_reports(root,book,target,source,preview,model,model_hash,config,paylo
             result_counts={}
             extra_attrs=''
             if rule_mode:
+                from selection_filter import history_attributes
+                extra_attrs=history_attributes(e)
                 choices=e.get('choices',[])
                 ys=[result(row,sport,v['market']) for v in choices]
                 result_counts={'won':sum(y is not None and y==v['option'] for y,v in zip(ys,choices)),
@@ -149,7 +151,7 @@ def render_reports(root,book,target,source,preview,model,model_hash,config,paylo
                 finished+=result_counts['won']+result_counts['lost'];hits+=result_counts['won']
                 if len(choices)>1:
                     status='\n'.join(('KG '+GROUPS[sport][v['market']][v['option']] if v['market']=='BTTS' else GROUPS[sport][v['market']][v['option']])+': '+('✅ Tuttu' if yy==v['option'] else '❌ Yattı' if yy is not None else 'İade / doğrulanmadı' if actual else 'Bekleniyor') for v,yy in zip(choices,ys))
-                extra_attrs=' data-choices="'+html.escape(json.dumps(result_counts),quote=True)+'" data-picks="'+html.escape(json.dumps([('KG '+GROUPS[sport][v['market']][v['option']]) if v['market']=='BTTS' else GROUPS[sport][v['market']][v['option']] for v in choices]),quote=True)+'"'
+                extra_attrs+=' data-choices="'+html.escape(json.dumps(result_counts),quote=True)+'" data-picks="'+html.escape(json.dumps([('KG '+GROUPS[sport][v['market']][v['option']]) if v['market']=='BTTS' else GROUPS[sport][v['market']][v['option']] for v in choices]),quote=True)+'"'
                 extra_attrs+=' data-match-outcome="'+match_state+'"'
             cutoff=position+1 if not late and c else 0
             vals=[e.get('time') or '—',title,name,label,'-'.join(str(int(x)) for x in score) if score else '—',f'%{100*p:.1f}' if c else '—','—','-'.join(str(int(x)) for x in actual) if actual else '—',status,'Geç kayıt' if late else 'Maç öncesi','']
