@@ -142,7 +142,7 @@ def upgrade_odds_range(doc):
 
 
 def upgrade_rule_html(doc):
-    if 'const choiceFilterVersion=2;' in doc:return upgrade_odds_range(upgrade_history_filters(doc))
+    if 'const choiceFilterVersion=2;' in doc:return upgrade_mobile_odds_layout(upgrade_odds_range(upgrade_history_filters(doc)))
     if 'data-match-outcome=' not in doc:return doc
     start=doc.rfind('<script>')
     if start<0:raise ValueError('Missing filter script')
@@ -163,4 +163,15 @@ def upgrade_rule_html(doc):
     script=re.sub(r'row\.hidden=([^;]+);if\(!row.hidden\)n\+\+;',r'const hide=\1;if(row.hidden!==hide)row.hidden=hide;if(!hide)n++;',script,count=1)
     script=script.replace("addEventListener('input',filter)","addEventListener('input',queueFilter)").replace("addEventListener('change',filter)","addEventListener('change',queueFilter)").replace("addEventListener('focus',filter)","addEventListener('focus',queueFilter)")
     script=script.replace('setInterval(filter,30000)',"setInterval(()=>{if(started.checked)queueFilter();},30000)")
-    return upgrade_odds_range(upgrade_history_filters(head+script))
+    return upgrade_mobile_odds_layout(upgrade_odds_range(upgrade_history_filters(head+script)))
+
+
+ODDS_LAYOUT_STYLE='''.odds-range-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1 0 100%;min-width:0}.odds-field{display:flex;flex-direction:column;gap:6px;min-width:0}.odds-field label{font-size:13px;line-height:1.4}.odds-filter .odds-field input{width:100%;min-width:0;box-sizing:border-box}@media(max-width:340px){.odds-range-fields{grid-template-columns:minmax(0,1fr)}}'''
+
+
+def upgrade_mobile_odds_layout(doc):
+    if 'class="odds-range-fields"' in doc or 'id="max-odds"' not in doc or '<label for="min-odds">' not in doc:return doc
+    pattern=r'(<label for="min-odds">.*?</label><input\b[^>]*id="min-odds"[^>]*>)(<label for="max-odds">.*?</label><input\b[^>]*id="max-odds"[^>]*>)'
+    doc,n=re.subn(pattern,lambda m:'<div class="odds-range-fields"><div class="odds-field">'+m[1]+'</div><div class="odds-field">'+m[2]+'</div></div>',doc,count=1)
+    if n!=1:raise ValueError('Missing adjacent minimum/maximum odds controls')
+    return doc.replace('</style>',ODDS_LAYOUT_STYLE+'</style>',1)
