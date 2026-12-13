@@ -38,8 +38,8 @@ def source(api,records,day=None,before=None):
         if not (r.get('head_branch')==BRANCH or (r.get('head_branch')=='main' and r.get('path')=='.github/workflows/ensemble-market-validation.yml')) or r.get('conclusion')!='success' or not (r.get('path')=='.github/workflows/ensemble-market-validation.yml' or (not r.get('path') and r.get('name','').startswith('Ensemble Market Validation'))):continue
         artifacts=api.call('actions/runs/'+str(r['id'])+'/artifacts?per_page=100')['artifacts']
         for a in artifacts:
-            name=a['name'];d=name.removeprefix('ensemble-market-validation-')
-            if name!='ensemble-market-validation-'+d or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',d) or a.get('expired'):continue
+            name=a['name'];prefix='primary-forecasts-' if before and r.get('head_branch')=='main' and name.startswith('primary-forecasts-') else 'ensemble-market-validation-';d=name.removeprefix(prefix)
+            if name!=prefix+d or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',d) or a.get('expired'):continue
             if (day and d==day) or (before and d<before):return str(r['id'])
     return None
 
@@ -85,10 +85,7 @@ def coordinate(api,private,production_id):
     if any(r.get('status') in ('queued','in_progress','waiting','pending') and r.get('display_title','').startswith('Ensemble daily '+day+' [') for r in records):
         print('Shadow daily already running for',day);return
     previous_day=(datetime.fromisoformat(day).date()-timedelta(days=1)).isoformat()
-    previous=source(api,records,day=previous_day)
-    if previous:
-        previous=launch(api,'control',previous_day,previous,published,str(production_id)+'-previous',wait=True)
-    else:previous=source(api,records,before=day)
+    previous=source(api,records,before=day)
     if not previous:raise ValueError('No verified earlier successful artifact; cannot invent the model/history seed')
     launch(api,'daily',day,previous,published,str(production_id))
 
