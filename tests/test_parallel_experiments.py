@@ -26,7 +26,7 @@ class CoordinatorTests(unittest.TestCase):
         self.assertIsNone(source(Api(),[dict(r,conclusion='failure')],day='2026-10-18'))
 
 class DailySequenceTests(unittest.TestCase):
-    def test_previous_control_completes_before_new_daily(self):
+    def test_daily_uses_verified_previous_source_without_research_control(self):
         class Api:
             def call(self,path,body=None):
                 if path=='actions/runs/42':return {'created_at':'2026-10-18T21:00:00Z','name':'Daily Prediction','head_branch':'main','conclusion':'success'}
@@ -36,10 +36,8 @@ class DailySequenceTests(unittest.TestCase):
             def call(self,path):return {'object':{'sha':'a'*40}}
         with patch('parallel_experiments.launch',return_value='32') as launch:
             coordinate(Api(),Private(),'42')
-            self.assertEqual(launch.call_count,2)
-            self.assertEqual(launch.call_args_list[0].args[1:4],('control','2026-10-18','31'))
-            self.assertTrue(launch.call_args_list[0].kwargs['wait'])
-            self.assertEqual(launch.call_args_list[1].args[1:4],('daily','2026-10-19','32'))
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.args[1:4],('daily','2026-10-19','31'))
     def test_completed_daily_is_not_repeated_as_control(self):
         class Api:
             def call(self,path,body=None):
