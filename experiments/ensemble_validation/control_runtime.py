@@ -29,7 +29,7 @@ def configure(c,inputs,source=None):
         c['previous_run_id'],c['previous_artifact']=source
     if mode=='daily' and source:c['previous_run_id'],c['previous_artifact']=source
     assert re.fullmatch('[0-9a-f]{40}',c['published_ref']) and str(c['previous_run_id']).isdigit()
-    assert re.fullmatch('(?:ensemble-market-validation|frozen-forecasts)-[0-9-]+',c['previous_artifact'])
+    assert re.fullmatch('(?:ensemble-market-validation|frozen-forecasts|primary-forecasts)-[0-9-]+',c['previous_artifact'])
     if c['previous_artifact'].startswith('frozen-forecasts-') and (mode!='control' or c['previous_run_id']!='40955966396' or target!='2026-10-30'):raise ValueError('Unverified forecast checkpoint')
     return c
 
@@ -111,9 +111,9 @@ def main():
             if not run.isdigit():raise ValueError('Invalid daily source run')
             source_run=api('actions/runs/'+run)
             available=api(f'actions/runs/{run}/artifacts')['artifacts']
-            candidates=sorted([x['name'] for x in available if x['name'].startswith('ensemble-market-validation-') and re.fullmatch(r'ensemble-market-validation-\d{4}-\d{2}-\d{2}',x['name']) and x['name'][-10:]<target and not x.get('expired')],reverse=True)
+            candidates=sorted([x['name'] for x in available if re.fullmatch(r'(?:ensemble-market-validation|primary-forecasts)-\d{4}-\d{2}-\d{2}',x['name']) and (not x['name'].startswith('primary-forecasts-') or source_run.get('head_branch')=='main') and x['name'][-10:]<target and not x.get('expired')],reverse=True)
             if source_run.get('head_branch') not in (BRANCH,'main') or source_run.get('conclusion')!='success' or source_run.get('path')!='.github/workflows/ensemble-market-validation.yml' or not candidates:raise ValueError('No verified earlier-day daily source')
-            source=(run,candidates[0])
+            source=(run,max(candidates,key=lambda n:(n[-10:],n.startswith('primary-forecasts-'))))
         resolved=configure(c,inputs,source)
         resolved['checkpoint_recovery']='true' if resolved['previous_artifact'].startswith('frozen-forecasts-') else 'false'
         resolved['refresh_flag']='--missing-only' if (os.environ.get('INPUT_MISSING_ONLY')=='true' or (not inputs.get('mode') and c.get('refresh_missing_only'))) else ''
