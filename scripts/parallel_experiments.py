@@ -74,8 +74,12 @@ def coordinate(api,private,production_id):
     titles={f'Ensemble {m} {day} [{production_id}]' for m in ['daily','control']}
     existing=next((r for r in records if r.get('display_title') in titles),None)
     if existing:
-        if existing.get('conclusion') not in (None,'success'):raise ValueError('Existing shadow request failed; do not duplicate it')
-        print('Production request already handled:',production_id);return
+        if existing.get('conclusion') not in (None,'success'):
+            artifacts=api.call('actions/runs/'+str(existing['id'])+'/artifacts?per_page=100')['artifacts']
+            if any(a['name'].startswith(('primary-forecasts-','ensemble-market-validation-')) for a in artifacts):raise ValueError('Existing forecast checkpoint; recover publication instead')
+            production_id=str(production_id)+'-retry-'+str(existing['id'])
+        else:
+            print('Production request already handled:',production_id);return
     current=source(api,records,day=day)
     if current:
         launch(api,'control',day,current,published,str(production_id));return
