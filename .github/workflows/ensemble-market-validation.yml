@@ -115,7 +115,7 @@ jobs:
         path: previous
         key: ${{ secrets.PRIVATE_ARTIFACT_KEY }}
     - uses: ./.github/actions/private-download
-      if: steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
+      if: inputs.run_research == true && steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
       with:
         name: ensemble-market-validation-2026-10-03
         run-id: 37182748093
@@ -123,7 +123,7 @@ jobs:
         path: rule-bootstrap/0
         key: ${{ secrets.PRIVATE_ARTIFACT_KEY }}
     - uses: ./.github/actions/private-download
-      if: steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
+      if: inputs.run_research == true && steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
       with:
         name: ensemble-market-validation-2026-10-05
         run-id: 37422557787
@@ -131,7 +131,7 @@ jobs:
         path: rule-bootstrap/1
         key: ${{ secrets.PRIVATE_ARTIFACT_KEY }}
     - uses: ./.github/actions/private-download
-      if: steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
+      if: inputs.run_research == true && steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
       with:
         name: ensemble-market-validation-2026-10-07
         run-id: 37737276785
@@ -139,7 +139,7 @@ jobs:
         path: rule-bootstrap/2
         key: ${{ secrets.PRIVATE_ARTIFACT_KEY }}
     - uses: ./.github/actions/private-download
-      if: steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
+      if: inputs.run_research == true && steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
       with:
         name: ensemble-market-validation-2026-10-08
         run-id: 37892855843
@@ -147,7 +147,7 @@ jobs:
         path: rule-bootstrap/3
         key: ${{ secrets.PRIVATE_ARTIFACT_KEY }}
     - uses: ./.github/actions/private-download
-      if: steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
+      if: inputs.run_research == true && steps.cfg.outputs.run_mode != 'control' && (hashFiles('previous/rule-mining-dataset.json') == '')
       with:
         name: ensemble-market-validation-2026-10-09
         run-id: 38030605924
