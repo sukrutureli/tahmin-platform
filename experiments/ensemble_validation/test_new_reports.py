@@ -1,8 +1,19 @@
 import hashlib,json,tempfile,unittest
 from pathlib import Path
-from new_reports import reports
+from new_reports import alternative_market_option,reports
 
 class NewReportTests(unittest.TestCase):
+    def test_alternative_is_the_other_candidate_not_the_second_ranked_option(self):
+        a,b=('OU',1),('BTTS',0)
+        top=[{'market':market,'option':option} for market,option in (a,b)]
+        entry={'calculation':{'topTwo':top}}
+        self.assertEqual(alternative_market_option(entry,{a}),b)
+        self.assertEqual(alternative_market_option(entry,{b}),a)
+        self.assertIsNone(alternative_market_option(entry,{a,b}))
+        self.assertIsNone(alternative_market_option(entry,set()))
+        self.assertIsNone(alternative_market_option(entry,{('MS',0)}))
+        self.assertIsNone(alternative_market_option({'calculation':{'topTwo':top[:1]}},{a}))
+
     def test_two_sports_and_results_are_rendered_without_changing_any_frozen_source(self):
         self.check_render('2026-10-19',False)
 

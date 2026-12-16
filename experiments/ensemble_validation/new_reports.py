@@ -70,6 +70,17 @@ def legacy_reports(root):
     priced=(priced_freeze if target>='2026-11-05' else legacy_freeze)(root);(priced_settle if target>='2026-11-05' else legacy_settle)(root)
     return render_reports(root,book,target,source,preview,model,model_hash,config,payload,priced,False)
 
+def alternative_market_option(entry, selected):
+    """Return the unselected candidate from the saved two-candidate comparison."""
+    top = entry.get('calculation', {}).get('topTwo', [])
+    if len(top) != 2 or len(selected) != 1:
+        return None
+    keys = {(candidate['market'], candidate['option']) for candidate in top}
+    if len(keys) != 2 or not selected <= keys:
+        return None
+    return next(iter(keys - selected))
+
+
 def render_reports(root,book,target,source,preview,model,model_hash,config,payload,priced,rule_mode):
     from user_rules import detail_html
     before={p.name:sha(p) for p in root.glob('*before-results*.json')};before[model.name]=model_hash
@@ -117,6 +128,8 @@ def render_reports(root,book,target,source,preview,model,model_hash,config,paylo
             late=not e.get('prospectiveBeforeKickoff',False)
             position=positions.get(str(e['eventId']),0)
             tier='tier-rest' if not c else 'tier-late' if late else 'tier-25' if position<math.ceil(len(eligible)*.25) else 'tier-50' if position<math.ceil(len(eligible)*.5) else 'tier-75' if position<math.ceil(len(eligible)*.75) else 'tier-rest'
+            selected_options={(choice['market'],choice['option']) for choice in (e.get('choices',[]) if rule_mode else [c] if c else [])}
+            alternative=alternative_market_option(e,selected_options) if rule_mode else None
             markets=[]
             for market,keys in KEYS[sport].items():
                 tiles=[]
@@ -129,8 +142,10 @@ def render_reports(root,book,target,source,preview,model,model_hash,config,paylo
                     if market=='BTTS':caption='KG '+caption
                     if market=='OU':caption=f'{line:g} '+caption
                     percentage=format(100*v,'.2f' if rule_mode else '.1f')+'%' if isinstance(v,(int,float)) and math.isfinite(v) else '—'
-                    selected=any(market==v['market'] and option==v['option'] for v in (e.get('choices',[]) if rule_mode else [c] if c else []))
-                    tiles.append('<div class="market-option'+(' chosen' if selected else '')+'"><span>'+html.escape(caption)+'</span><b>'+percentage+'</b><small>'+odd+'</small></div>')
+                    key_pair=(market,option)
+                    css_class=' chosen' if key_pair in selected_options else ' alternative' if key_pair==alternative and odd!='—' else ''
+                    title=' title="Alternatif aday"' if css_class==' alternative' else ''
+                    tiles.append('<div class="market-option'+css_class+'"'+title+'><span>'+html.escape(caption)+'</span><b>'+percentage+'</b><small>'+odd+'</small></div>')
                 markets.append('<div class="market-group">'+''.join(tiles)+'</div>')
             market_grid='<div class="market-grid">'+''.join(markets)+'</div>'
             result_counts={}
@@ -193,7 +208,7 @@ def render_reports(root,book,target,source,preview,model,model_hash,config,paylo
         if target>='2026-11-02':
             body=body.replace('<div class="odds-filter">','<details class="market-filters"><summary>Maç ara ve filtrele</summary><div class="odds-filter">',1).replace('<div class="legend">','</details><div class="legend">',1)
             css+=' .market-filters summary{font-weight:700;cursor:pointer;padding:12px}.market-filters{border:1px solid #b7c6d2;border-radius:12px;padding:0 8px;margin:12px 0} @media(max-width:600px){.multi-filter label,.check-filter{min-height:44px}.odds-filter input:not([type=checkbox]){font-size:16px}.odds-filter #pick-filter{max-width:100%}}'
-        css+='.match-list td:nth-child(4){grid-column:1/-1;font-size:12px}.match-list td:nth-child(4):before,.match-list td:nth-child(6){display:none}.market-grid{display:grid;gap:5px}.market-group{display:flex;gap:5px}.market-option{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;padding:6px 8px;border:1px solid #d6e0e7;border-radius:7px;background:#fff;color:#344b5b;font-size:12px;font-weight:500}.market-option span{flex-basis:100%;font-size:11px}.market-option b{font-size:13px}.market-option small{font-size:12px;color:#53697b}.market-option.chosen{background:#d4f2e5;border:2px solid #008577;color:#005b4b}.match-list td:nth-child(5){grid-column:span 3;font-size:14px;font-weight:600}.score-detail{border:0;background:transparent;padding:0;margin:0;max-width:220px;border-radius:0}.score-detail summary{font:600 14px/1.4 system-ui;min-height:32px;cursor:pointer}.score-detail ul{list-style:none;padding:0;margin:4px 0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.score-detail li{font:400 11px/1.4 system-ui;padding:3px 5px;background:#eef3f7;border-radius:4px;white-space:nowrap}.score-detail li b{font-weight:600;white-space:nowrap}.score-detail li{display:block;white-space:nowrap;word-break:normal;overflow-wrap:normal}.rank-filter{display:flex;flex-wrap:wrap;gap:5px 12px;border:0;padding:8px 0;margin:0;font-size:12px}.rank-filter label{display:flex;align-items:center;min-height:32px;gap:3px}.rank-filter legend{font-size:11px;color:#64788c}'
+        css+='.match-list td:nth-child(4){grid-column:1/-1;font-size:12px}.match-list td:nth-child(4):before,.match-list td:nth-child(6){display:none}.market-grid{display:grid;gap:5px}.market-group{display:flex;gap:5px}.market-option{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;padding:6px 8px;border:1px solid #d6e0e7;border-radius:7px;background:#fff;color:#344b5b;font-size:12px;font-weight:500}.market-option span{flex-basis:100%;font-size:11px}.market-option b{font-size:13px}.market-option small{font-size:12px;color:#53697b}.market-option.chosen{background:#d4f2e5;border:2px solid #008577;color:#005b4b}.market-option.alternative{background:#eef1f4;border-color:#cbd2d9;color:#344b5b}.match-list td:nth-child(5){grid-column:span 3;font-size:14px;font-weight:600}.score-detail{border:0;background:transparent;padding:0;margin:0;max-width:220px;border-radius:0}.score-detail summary{font:600 14px/1.4 system-ui;min-height:32px;cursor:pointer}.score-detail ul{list-style:none;padding:0;margin:4px 0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.score-detail li{font:400 11px/1.4 system-ui;padding:3px 5px;background:#eef3f7;border-radius:4px;white-space:nowrap}.score-detail li b{font-weight:600;white-space:nowrap}.score-detail li{display:block;white-space:nowrap;word-break:normal;overflow-wrap:normal}.rank-filter{display:flex;flex-wrap:wrap;gap:5px 12px;border:0;padding:8px 0;margin:0;font-size:12px}.rank-filter label{display:flex;align-items:center;min-height:32px;gap:3px}.rank-filter legend{font-size:11px;color:#64788c}'
         if rule_mode:
             css+='.match-list td:nth-child(5){grid-column:1/-1!important;font-size:13px;font-weight:400}.match-list td:nth-child(5):before{display:none}.calculation-detail{margin:4px 0 0;padding:0;border:1px solid #c8d9e2;background:#f7fafc;border-radius:10px;width:100%;box-sizing:border-box}.calculation-detail summary{display:flex;justify-content:space-between;align-items:center;padding:12px;font-size:13px;min-height:24px}.calculation-detail[open] summary{border-bottom:1px solid #dce5ec}.calculation-detail ol{padding:0 12px 0 32px;margin:12px 0}.calculation-detail li{padding:0 0 12px 4px;font:400 12px/1.8 system-ui;overflow-wrap:anywhere}.calculation-detail strong,.calculation-detail small{display:block}.calculation-detail strong{font-size:13px;margin-bottom:5px}.calculation-detail small{color:#586e80;line-height:1.5;margin:5px 0}.calculation-choice{margin-top:8px;padding:7px 9px;border-radius:6px;background:#d4f2e5;font-weight:700;color:#005b4b}'
         filter_script=FILTER_SCRIPT if target>='2026-10-28' else LEGACY_FILTER_SCRIPT

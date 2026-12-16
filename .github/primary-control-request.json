@@ -1,1 +1,1 @@
-{"targetDate":"2026-11-13","controlRunId":"43523834634","revision":2,"reason":"Restore exact hash-locked pipeline and use separate serving-only cache accelerator"}
+{"targetDate":"2026-12-16","controlRunId":"49878967792","revision":3,"reason":"Refresh existing reports with presentation-only alternative-candidate highlighting"}
