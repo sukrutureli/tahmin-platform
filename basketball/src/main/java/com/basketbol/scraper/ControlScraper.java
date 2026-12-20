@@ -17,6 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class ControlScraper {
+    private static final Duration CONTROL_BUDGET = Duration.ofMinutes(20);
     public Map<String, String> fetchFinishedScoresFromDetails(List<RealScores> rsList, List<MatchInfo> matches) {
         Map<String, String> scores = new HashMap<>();
         if (rsList != null && !rsList.isEmpty()) results.addAll(rsList);
@@ -25,9 +26,26 @@ public class ControlScraper {
         ResultApiClient client = new ResultApiClient();
         int successfulChecks = 0;
         int failedChecks = 0;
+        int skippedCompleted = 0;
+        long deadline = System.nanoTime() + CONTROL_BUDGET.toNanos();
+        Set<String> completedIds = new HashSet<>();
+        for (RealScores saved : results) {
+            if (saved != null && saved.getEventId() != null && saved.getScore() != null
+                    && saved.getScore().matches("\\d+\\s*-\\s*\\d+")) {
+                completedIds.add(saved.getEventId());
+            }
+        }
         for (MatchInfo match : matches) {
             if (match == null || match.getName() == null || !match.hasDetailUrl()) continue;
             String name = match.getName().trim();
+            if (match.getEventId() != null && completedIds.contains(match.getEventId())) {
+                skippedCompleted++;
+                continue;
+            }
+            if (System.nanoTime() >= deadline) {
+                System.out.println("⏳ Basketball CONTROL 20 dakika bütçesine ulaştı; kalan maçlar sonraki turda kontrol edilecek.");
+                break;
+            }
             try {
                 String score = client.finishedScore(match.getDetailUrl(), 2);
                 successfulChecks++;
@@ -50,7 +68,8 @@ public class ControlScraper {
         if (successfulChecks == 0 && failedChecks > 0) {
             throw new IllegalStateException("All HTTP scoreboard checks failed; preserving published control data");
         }
-        System.out.println("HTTP bitmiş toplam maç: " + scores.size());
+        System.out.println("HTTP bitmiş toplam maç: " + scores.size()
+                + " | önceden tamamlanan ve atlanan: " + skippedCompleted);
         return scores;
     }
 
