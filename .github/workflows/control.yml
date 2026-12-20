@@ -120,6 +120,7 @@ jobs:
     name: Basketball CONTROL
     needs: seed-production-data
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@v4
       with:
@@ -150,7 +151,6 @@ jobs:
         github-token: ${{ github.token }}
     - name: Run basketball CONTROL
       working-directory: basketball
-      timeout-minutes: 25
       env:
         GITHUB_TOKEN: ${{ secrets.FATHERTAHMIN_READ_TOKEN || secrets.FATHERTAHMIN_WRITE_TOKEN || secrets.ADMIN_USER }}
         CONTROL_DATE: ${{ github.event.inputs.control_date }}
