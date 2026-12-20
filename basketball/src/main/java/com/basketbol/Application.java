@@ -25,7 +25,7 @@ public class Application {
         System.out.println("Çalışma modu: " + mode.toUpperCase());
         switch (mode) {
         case "basketbol": runBasketballPrediction(); break;
-        case "kontrol": runKontrol(); break;
+        case "kontrol": runKontrol(args.length > 1 ? args[1] : null); break;
         default:
             System.out.println("⚠️ Geçersiz argüman: " + mode);
             System.out.println("Kullanım: java -jar prediction.jar [basketbol | kontrol]");
@@ -96,11 +96,12 @@ public class Application {
         }
     }
 
-    private static void runKontrol() throws IOException {
+    private static void runKontrol(String requestedDate) throws IOException {
         ControlScraper scraper = null;
         MatchHistoryManager historyManager = new MatchHistoryManager();
         // Use one date for all basketball control inputs, output and HTML heading.
-        String controlDate = JsonReader.getToday();
+        String controlDate = requestedDate != null && requestedDate.matches("\\d{4}-\\d{2}-\\d{2}")
+                ? requestedDate : JsonReader.getToday();
         List<MatchInfo> matches = JsonReader.readFromGithub("basketbol", "MatchInfo", controlDate, MatchInfo.class);
         List<Match> matchStats = JsonReader.readFromGithub("basketbol", "Match", controlDate, Match.class);
         List<PredictionResult> results = JsonReader.readFromGithub("basketbol", "PredictionResult", controlDate, PredictionResult.class);
