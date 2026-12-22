@@ -38,7 +38,8 @@ public class ControlScraper {
         for (MatchInfo match : matches) {
             if (match == null || match.getName() == null || !match.hasDetailUrl()) continue;
             String name = match.getName().trim();
-            if (match.getEventId() != null && completedIds.contains(match.getEventId())) {
+            String eventId = FixtureIdentity.eventId(match.getDetailUrl());
+            if (eventId != null && completedIds.contains(eventId)) {
                 skippedCompleted++;
                 continue;
             }
