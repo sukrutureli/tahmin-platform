@@ -1,11 +1,14 @@
 name: Daily Prediction
 'on':
   workflow_dispatch: null
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily.yml']
 permissions:
   contents: read
 jobs:
   scrape:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run one-time December 22 daily report recovery')
     runs-on: ubuntu-latest
     defaults:
       run:
